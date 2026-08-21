@@ -1,0 +1,55 @@
+# Kernel RFT Requirements
+# Python: 3.11 - 3.12 (recommended 3.11)
+# CUDA: 12.8
+
+# ============================================
+# INSTALL PYTORCH FIRST (separately):
+# pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128
+# ============================================
+
+# Unsloth (for fast QLoRA training)
+unsloth[colab-new] @ git+https://github.com/unslothai/unsloth.git
+
+# Triton
+triton>=3.2.0
+
+# Transformers & Model Loading
+transformers>=4.48.0,<5
+accelerate>=0.37.0
+safetensors>=0.5.0
+
+# LoRA / PEFT
+peft>=0.15.0
+
+# Quantization
+bitsandbytes>=0.45.0
+
+# Training
+trl>=0.15.0
+datasets>=3.2.0
+
+# Utilities
+numpy>=2.0.0
+scipy>=1.14.0
+pandas>=2.2.0
+
+# Evaluation & Benchmarking
+pytest>=8.3.0
+
+# Caching
+diskcache>=5.6.0
+
+# Progress & Logging
+tqdm>=4.67.0
+wandb>=0.19.0
+rich>=13.9.0
+
+# Config
+pyyaml>=6.0.2
+omegaconf>=2.3.0
+
+# Code analysis (for AST normalization)
+astor>=0.8.1
+
+# Flash Attention - OPTIONAL
+# flash-attn>=2.7.4
