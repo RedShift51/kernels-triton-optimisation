@@ -3,8 +3,8 @@
 Multi-GPU Training for 80B model on 3x H100.
 
 Usage:
-    deepspeed --num_gpus 3 train_multigpu.py
-    deepspeed --num_gpus 3 train_multigpu.py --num_problems 100 --num_rounds 5
+    deepspeed --num_gpus 3 scripts/train/train_multigpu.py
+    deepspeed --num_gpus 3 scripts/train/train_multigpu.py --num_problems 100 --num_rounds 5
 """
 
 import argparse
@@ -15,8 +15,8 @@ from pathlib import Path
 import torch
 import deepspeed
 
-from trainer_multigpu import MultiGPUTrainer, MultiGPUConfig
-from dataset import ALL_PROBLEMS, get_problems_by_difficulty
+from kernel_rft.trainer_multigpu import MultiGPUTrainer, MultiGPUConfig
+from kernel_rft.dataset import ALL_PROBLEMS, get_problems_by_difficulty
 
 
 def parse_args():
@@ -45,7 +45,7 @@ def parse_args():
                         help="Output directory")
     
     # DeepSpeed config
-    parser.add_argument("--ds_config", type=str, default="ds_config_3gpu.json",
+    parser.add_argument("--ds_config", type=str, default="configs/ds_config_3gpu.json",
                         help="DeepSpeed config file")
     
     # Difficulty filter

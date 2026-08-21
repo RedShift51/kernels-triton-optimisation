@@ -4,10 +4,10 @@ Kernel RFT with Unsloth + QLoRA on 1x H100.
 
 Usage:
     # Quick test
-    python train_unsloth.py --debug
-    
+    python scripts/train/train_unsloth.py --debug
+
     # Full Phase 1
-    python train_unsloth.py --num_problems 100 --num_rounds 5
+    python scripts/train/train_unsloth.py --num_problems 100 --num_rounds 5
 """
 
 import argparse
@@ -26,12 +26,12 @@ import torch
 # Unsloth - must be imported before transformers
 from unsloth import FastLanguageModel
 
-from evaluator import KernelEvaluator, HackDetector
-from dataset import (
+from kernel_rft.evaluator import KernelEvaluator, HackDetector
+from kernel_rft.dataset import (
     Problem, ALL_PROBLEMS, PROBLEMS_L2, PROBLEMS_L3, PROBLEMS_L4, PROBLEMS_L5,
     get_problems_by_difficulty
 )
-from prompts import select_prompt, build_initial_prompt, extract_code
+from kernel_rft.prompts import select_prompt, build_initial_prompt, extract_code
 
 
 # ============================================================

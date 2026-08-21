@@ -6,8 +6,8 @@ Run this to diagnose issues with the pipeline.
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from evaluator import KernelEvaluator
-from dataset import PROBLEMS_L2, PROBLEMS_L3
+from kernel_rft.evaluator import KernelEvaluator
+from kernel_rft.dataset import PROBLEMS_L2, PROBLEMS_L3
 
 TRITON_EXAMPLES = '''
 # EXAMPLE - Vector Addition:

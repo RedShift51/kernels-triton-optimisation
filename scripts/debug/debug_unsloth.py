@@ -9,7 +9,7 @@ Usage:
 
 import torch
 from unsloth import FastLanguageModel
-from evaluator import KernelEvaluator, HackDetector
+from kernel_rft.evaluator import KernelEvaluator, HackDetector
 
 # ============================================================
 # Simple test problem (L2)
@@ -265,7 +265,7 @@ def main():
    - No placeholder code (TODO, ...)
    
 3. Try simpler problems:
-   python train_unsloth.py --debug --min_difficulty 2 --max_difficulty 2
+   python scripts/train/train_unsloth.py --debug --min_difficulty 2 --max_difficulty 2
 """)
 
 

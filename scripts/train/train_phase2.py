@@ -9,8 +9,8 @@ Fixes:
 4. More stable training
 
 Usage:
-    python train_phase2.py --debug
-    python train_phase2.py --num_problems 100 --num_rounds 5 --rollouts 4
+    python scripts/train/train_phase2.py --debug
+    python scripts/train/train_phase2.py --num_problems 100 --num_rounds 5 --rollouts 4
 """
 
 import argparse
@@ -32,9 +32,9 @@ os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 from unsloth import FastLanguageModel
 
-from evaluator import KernelEvaluator, HackDetector
-from prompts import build_initial_prompt, CORE_RULES, EXAMPLES, detect_category, extract_code, get_category, get_rules_for_category
-from dataset import get_problems_by_difficulty, Problem
+from kernel_rft.evaluator import KernelEvaluator, HackDetector
+from kernel_rft.prompts import build_initial_prompt, CORE_RULES, EXAMPLES, detect_category, extract_code, get_category, get_rules_for_category
+from kernel_rft.dataset import get_problems_by_difficulty, Problem
 
 
 # ============================================================

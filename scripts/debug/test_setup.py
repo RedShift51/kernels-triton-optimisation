@@ -100,15 +100,15 @@ def check_flash_attention():
 def check_project_files():
     """Check that all project files exist"""
     required_files = [
-        "main.py",
-        "config.yaml",
-        "model.py",
-        "evaluator.py",
-        "trainer.py",
-        "dataset.py",
+        "scripts/train/main.py",
+        "configs/config.yaml",
+        "src/kernel_rft/model.py",
+        "src/kernel_rft/evaluator.py",
+        "src/kernel_rft/trainer.py",
+        "src/kernel_rft/dataset.py",
         "requirements.txt",
     ]
-    
+
     missing = []
     for f in required_files:
         if os.path.exists(f):
@@ -125,12 +125,12 @@ def check_project_files():
 
 
 def check_imports():
-    """Check that all project modules can be imported"""
+    """Check that all project modules can be imported (requires `pip install -e .`)"""
     try:
-        from model import ModelManager, PromptBuilder
-        from evaluator import KernelEvaluator, EvalResult
-        from trainer import IterativeRFTTrainer, TrainingConfig
-        from dataset import ALL_PROBLEMS, Problem
+        from kernel_rft.model import ModelManager, PromptBuilder
+        from kernel_rft.evaluator import KernelEvaluator, EvalResult
+        from kernel_rft.trainer import IterativeRFTTrainer, TrainingConfig
+        from kernel_rft.dataset import ALL_PROBLEMS, Problem
         print("✓ All project modules import successfully")
         return True
     except ImportError as e:
@@ -243,8 +243,8 @@ def main():
     if passed == total:
         print(f"All checks passed ({passed}/{total})!")
         print("\nYou're ready to run:")
-        print("  python main.py --debug  # Quick test")
-        print("  python main.py          # Full training")
+        print("  python scripts/train/main.py --debug  # Quick test")
+        print("  python scripts/train/main.py          # Full training")
         return 0
     else:
         print(f"Some checks failed ({passed}/{total})")

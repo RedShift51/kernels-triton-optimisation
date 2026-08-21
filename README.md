@@ -39,6 +39,9 @@ pip install bitsandbytes
 
 # Install other dependencies
 pip install -r requirements.txt
+
+# Install this repo as an editable package (kernel_rft) so scripts/train and scripts/debug can import it
+pip install -e .
 ```
 
 ### Why Unsloth?
@@ -54,7 +57,7 @@ pip install -r requirements.txt
 ### 2. Verify Setup
 
 ```bash
-python test_setup.py
+python scripts/debug/test_setup.py
 ```
 
 Expected output:
@@ -71,33 +74,75 @@ Expected output:
 
 ```bash
 # Quick test (5 problems, 2 rounds)
-python main.py --debug
+python scripts/train/main.py --debug
 
 # Full Phase 1 training
-python main.py --num_problems 50 --num_rounds 3
+python scripts/train/main.py --num_problems 50 --num_rounds 3
 
 # Custom configuration
-python main.py --config config.yaml
+python scripts/train/main.py --config configs/config.yaml
 ```
+
+Recommended default entry point for new experiments: `scripts/train/train_unsloth.py` — see
+"Which training script should I use?" below.
 
 ## Project Structure
 
 ```
 kernel-rft/
-├── main.py              # Entry point
-├── config.yaml          # Configuration file
-├── requirements.txt     # Python dependencies
-├── model.py             # Model loading and generation
-├── evaluator.py         # Kernel evaluation pipeline
-├── trainer.py           # RFT training loop
-├── dataset.py           # Problem definitions
-├── test_setup.py        # Setup verification
-└── README.md            # This file
+├── src/kernel_rft/          # installable package (pip install -e .) — shared core
+│   ├── model.py               # model loading, LoRA, generation, PromptBuilder
+│   ├── evaluator.py            # kernel evaluation pipeline (compile/verify/benchmark), HackDetector
+│   ├── trainer.py                # canonical single-GPU RFT training loop (IterativeRFTTrainer)
+│   ├── trainer_multigpu.py        # DeepSpeed ZeRO-3 trainer for scripts/train/train_multigpu.py
+│   ├── dataset.py                  # problem definitions (difficulty levels 1-5)
+│   ├── dataset_real.py              # problems scraped from real repos (diffusers/transformers)
+│   ├── prompts.py                    # modular prompt-block system used by newer train_*.py scripts
+│   └── utils.py                       # misc helpers (currently unused by any script)
+├── scripts/
+│   ├── train/                # independent training entry points, see comparison below
+│   │   ├── main.py             # canonical entry point (1x H100 + LoRA)
+│   │   ├── train_unsloth.py     # Unsloth QLoRA, 1x GPU — recommended default
+│   │   ├── train_2gpu.py         # Unsloth + device_map="auto", 2x GPU
+│   │   ├── train_2gpu_trl.py      # Unsloth + TRL + DeepSpeed ZeRO-2, 2x GPU
+│   │   ├── train_multigpu.py       # DeepSpeed ZeRO-3, 80B model, 3x H100
+│   │   ├── train_phase2.py          # strict reward + few-shot filtering + eval-GPU isolation
+│   │   └── launch_3gpu.sh            # wraps the train_multigpu.py deepspeed launch
+│   └── debug/                 # debug_eval.py, debug_unsloth.py, test_setup.py, scrape_problems.py
+├── configs/                  # config.yaml, accelerate_config.yaml, ds_config_zero2.json, ds_config_3gpu.json
+├── serverless/                # RunPod/Modal serverless deploy scripts — see serverless/README.md
+├── pyproject.toml            # kernel_rft package definition (src-layout)
+├── requirements.txt          # Python dependencies
+└── README.md                  # This file
 ```
+
+## Which training script should I use?
+
+All `scripts/train/*.py` files are independent, self-contained entry points — they don't share a common
+trainer base class, so features and fixes in one don't automatically apply to the others.
+
+| Script | GPUs | Notes |
+|---|---|---|
+| `train_unsloth.py` | 1 | **Recommended default.** Simplest correct training-update loop (real advantage-weighted gradient, accumulated across the round, one optimizer step) — empirically the most successful run so far. |
+| `main.py` | 1 | Canonical, non-Unsloth pipeline. Most "textbook" update loop (explicit gradient accumulation + LR warmup scheduler), but no Unsloth speedups. |
+| `train_2gpu.py` | 2 | `device_map="auto"` model-parallel, hand-rolled SGD update, real CUDA-crash recovery (catches illegal-memory errors, emergency-saves the kernel bank, checkpoints every 10 problems). |
+| `train_2gpu_trl.py` | 2 | `accelerate` + TRL `SFTTrainer` + DeepSpeed ZeRO-2 — more standard distributed-training infra, but advantage is only used as a >0 filter (not a loss weight), and there's no CUDA-crash recovery. |
+| `train_phase2.py` | 1-2 | Most features (strict reward, retry-with-feedback, category-aware few-shot, blacklisting, eval-GPU isolation) but noisier per-sample optimizer steps, and its "KL regularization" fix is **not actually implemented** despite the docstring. Treat as Phase 1 + patches, not a strict upgrade. |
+| `train_multigpu.py` | 3 | DeepSpeed ZeRO-3 for an 80B model. Also steps per-sample (noisier), like `train_phase2.py`. |
+
+### Why kernel evaluation runs on a third, isolated GPU
+
+`evaluator.py`'s `KernelEvaluator` defaults to evaluating generated kernels in a subprocess pinned to a third,
+physically separate GPU (`eval_gpu=2`). This exists because a generated Triton kernel doing an illegal memory
+access used to crash the *entire* training run, not just that one evaluation — running eval in an isolated
+subprocess contains the corruption to that child process. **This isolation is only actually wired up in
+`train_phase2.py`** (`--eval_gpu`); `main.py`, `train_unsloth.py`, `train_2gpu.py`, and `train_2gpu_trl.py` all
+call the in-process `.evaluate()` instead, so a bad kernel there can still corrupt the training GPU's CUDA
+context regardless of how many GPUs are attached.
 
 ## Configuration
 
-Edit `config.yaml` to customize training:
+Edit `configs/config.yaml` to customize training:
 
 ```yaml
 # Model
@@ -190,7 +235,7 @@ outputs/run_20260224_120000/
 Flash Attention is **optional**. If installation fails, use SDPA instead:
 
 ```yaml
-# config.yaml
+# configs/config.yaml
 model:
   attn_implementation: "sdpa"  # Instead of "flash_attention_2"
 ```
@@ -201,10 +246,10 @@ SDPA is built into PyTorch 2.9+ and works great.
 
 ```bash
 # Use smaller model
-python main.py --debug --model Qwen/Qwen2.5-Coder-7B-Instruct
+python scripts/train/main.py --debug --model Qwen/Qwen2.5-Coder-7B-Instruct
 
 # Or use 14B (recommended)
-python main.py --debug --model Qwen/Qwen2.5-Coder-14B-Instruct
+python scripts/train/main.py --debug --model Qwen/Qwen2.5-Coder-14B-Instruct
 ```
 
 ### 0% Correctness
@@ -212,7 +257,7 @@ python main.py --debug --model Qwen/Qwen2.5-Coder-14B-Instruct
 Run the debug script to see what's happening:
 
 ```bash
-python debug_eval.py
+python scripts/debug/debug_eval.py
 ```
 
 This will show:
@@ -242,13 +287,13 @@ nvidia-smi
 
 ```bash
 # Quick test (10 problems, 2 rounds)
-NUM_PROBLEMS=10 NUM_ROUNDS=2 ./launch_3gpu.sh
+NUM_PROBLEMS=10 NUM_ROUNDS=2 ./scripts/train/launch_3gpu.sh
 
 # Full training (100 problems, 5 rounds)
-./launch_3gpu.sh
+./scripts/train/launch_3gpu.sh
 
 # Or with custom parameters
-deepspeed --num_gpus 3 train_multigpu.py \
+deepspeed --num_gpus 3 scripts/train/train_multigpu.py \
     --model Qwen/Qwen3-Coder-Next \
     --num_problems 100 \
     --num_rounds 5 \
@@ -284,7 +329,7 @@ Full training (~100 hours) = ~$2,400-3,000
 ### Resume from Checkpoint
 
 ```python
-from trainer import IterativeRFTTrainer
+from kernel_rft.trainer import IterativeRFTTrainer
 
 trainer = IterativeRFTTrainer(...)
 trainer.kernel_bank.load("outputs/run_xxx/round-2/kernel_bank.json")
@@ -295,7 +340,7 @@ trainer.train()  # Continues from round 3
 ### Custom Problems
 
 ```python
-from dataset import Problem
+from kernel_rft.dataset import Problem
 
 custom_problem = Problem(
     id="my_kernel",
@@ -316,12 +361,19 @@ x = torch.randn(1024, 1024, device='cuda')
 ### Evaluation Only
 
 ```python
-from evaluator import KernelEvaluator
+from kernel_rft.evaluator import KernelEvaluator
 
 evaluator = KernelEvaluator()
 result = evaluator.evaluate(kernel_code, reference_code)
 print(f"Correct: {result.correct}, Speedup: {result.speedup:.2f}x")
 ```
+
+## Serverless Deployment
+
+`serverless/` has RunPod and Modal deploy scripts for running a training job as a serverless GPU job instead
+of on a persistent pod — useful for one-off or scheduled runs. See `serverless/README.md` for setup and an
+important gotcha: the eval-GPU isolation described above assumes a spare third GPU that a serverless worker
+usually doesn't have, so `train_phase2` jobs there fall back to same-GPU subprocess isolation instead.
 
 ## References
 

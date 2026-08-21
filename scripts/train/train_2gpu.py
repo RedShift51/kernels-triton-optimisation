@@ -6,8 +6,8 @@ Uses device_map="auto" to spread model across GPUs.
 NO Accelerate, NO DDP - single process, multi-GPU via device_map.
 
 Usage:
-    python train_2gpu.py --debug
-    python train_2gpu.py --num_problems 100 --num_rounds 5
+    python scripts/train/train_2gpu.py --debug
+    python scripts/train/train_2gpu.py --num_problems 100 --num_rounds 5
 """
 
 import argparse
@@ -27,9 +27,9 @@ os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 from unsloth import FastLanguageModel
 
-from evaluator import KernelEvaluator, HackDetector
-from prompts import select_prompt, extract_code
-from dataset import get_problems_by_difficulty, Problem
+from kernel_rft.evaluator import KernelEvaluator, HackDetector
+from kernel_rft.prompts import select_prompt, extract_code
+from kernel_rft.dataset import get_problems_by_difficulty, Problem
 
 
 @dataclass

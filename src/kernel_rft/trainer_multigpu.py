@@ -20,9 +20,9 @@ from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from peft import LoraConfig, get_peft_model
 
-from model import PromptBuilder, extract_code_from_completion
-from evaluator import KernelEvaluator, HackDetector
-from dataset import Problem, ALL_PROBLEMS
+from .model import PromptBuilder, extract_code_from_completion
+from .evaluator import KernelEvaluator, HackDetector
+from .dataset import Problem, ALL_PROBLEMS
 
 
 @dataclass
@@ -114,7 +114,7 @@ class MultiGPUTrainer:
     def __init__(
         self,
         config: MultiGPUConfig,
-        ds_config_path: str = "ds_config_3gpu.json",
+        ds_config_path: str = "configs/ds_config_3gpu.json",
         problems: Optional[List[Problem]] = None,
     ):
         self.config = config

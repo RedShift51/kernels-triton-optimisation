@@ -12,7 +12,7 @@ Setup:
     # Choose: multi-GPU, DeepSpeed ZeRO Stage 2
 
 Usage:
-    accelerate launch train_2gpu_trl.py --debug
+    accelerate launch scripts/train/train_2gpu_trl.py --debug
 """
 
 import argparse
@@ -32,9 +32,9 @@ from datasets import Dataset
 from unsloth import FastLanguageModel
 from trl import SFTTrainer, SFTConfig
 
-from evaluator import KernelEvaluator, HackDetector
-from prompts import select_prompt, extract_code, build_initial_prompt
-from dataset import get_problems_by_difficulty, Problem
+from kernel_rft.evaluator import KernelEvaluator, HackDetector
+from kernel_rft.prompts import select_prompt, extract_code, build_initial_prompt
+from kernel_rft.dataset import get_problems_by_difficulty, Problem
 
 
 @dataclass

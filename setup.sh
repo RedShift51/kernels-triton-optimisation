@@ -92,6 +92,12 @@ echo ""
 echo "Installing requirements..."
 $PIP_CMD install -r requirements.txt
 
+# Install this repo as an editable package so `kernel_rft` is importable
+# from scripts/train/ and scripts/debug/ regardless of cwd
+echo ""
+echo "Installing kernel_rft package (editable)..."
+$PIP_CMD install -e .
+
 # Install flash-attn (optional but recommended)
 echo ""
 echo "Installing Flash Attention..."
@@ -103,7 +109,7 @@ $PIP_CMD install flash-attn --no-build-isolation || {
 # Verify installation
 echo ""
 echo "Verifying installation..."
-$PYTHON_CMD test_setup.py
+$PYTHON_CMD scripts/debug/test_setup.py
 
 echo ""
 echo "======================================"
@@ -112,6 +118,6 @@ echo "======================================"
 echo ""
 echo "Next steps:"
 echo "  1. Activate environment: conda activate kernel-rft"
-echo "  2. Run quick test: python main.py --debug"
-echo "  3. Run full training: python main.py"
+echo "  2. Run quick test: python scripts/train/main.py --debug"
+echo "  3. Run full training: python scripts/train/main.py"
 echo ""

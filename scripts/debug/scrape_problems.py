@@ -11,9 +11,9 @@ Usage:
     # Clone repos first
     git clone https://github.com/huggingface/diffusers.git
     git clone https://github.com/huggingface/transformers.git
-    
-    # Run scraper
-    python scrape_problems.py --output dataset_real.py
+
+    # Run scraper (from repo root)
+    python scripts/debug/scrape_problems.py --output src/kernel_rft/dataset_real.py
 """
 
 import os
@@ -635,7 +635,7 @@ def main():
                        help='Path to diffusers repo')
     parser.add_argument('--transformers', type=str, default='./transformers', 
                        help='Path to transformers repo')
-    parser.add_argument('--output', type=str, default='dataset_real.py',
+    parser.add_argument('--output', type=str, default='src/kernel_rft/dataset_real.py',
                        help='Output file')
     parser.add_argument('--manual-only', action='store_true',
                        help='Only use manual problems (no scraping)')

@@ -1,8 +1,11 @@
 #!/bin/bash
 # Launch script for 3x H100 Multi-GPU Training
-# Usage: ./launch_3gpu.sh
+# Usage: ./scripts/train/launch_3gpu.sh (from anywhere; resolves paths relative to repo root)
 
 set -e
+
+# Always operate from the repo root, regardless of where this script is invoked from
+cd "$(dirname "$0")/../.."
 
 echo "======================================"
 echo "KERNEL RFT - 3x H100 TRAINING"
@@ -35,8 +38,8 @@ echo "  Difficulty: $MIN_DIFF - $MAX_DIFF"
 echo ""
 
 # Check DeepSpeed config
-if [ ! -f "ds_config_3gpu.json" ]; then
-    echo "Error: ds_config_3gpu.json not found"
+if [ ! -f "configs/ds_config_3gpu.json" ]; then
+    echo "Error: configs/ds_config_3gpu.json not found"
     exit 1
 fi
 
@@ -44,14 +47,14 @@ fi
 echo "Launching DeepSpeed with 3 GPUs..."
 echo ""
 
-deepspeed --num_gpus 3 train_multigpu.py \
+deepspeed --num_gpus 3 scripts/train/train_multigpu.py \
     --model "$MODEL" \
     --num_problems $NUM_PROBLEMS \
     --num_rounds $NUM_ROUNDS \
     --rollouts $ROLLOUTS \
     --min_difficulty $MIN_DIFF \
     --max_difficulty $MAX_DIFF \
-    --ds_config ds_config_3gpu.json
+    --ds_config configs/ds_config_3gpu.json
 
 echo ""
 echo "======================================"

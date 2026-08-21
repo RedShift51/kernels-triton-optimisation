@@ -4,8 +4,8 @@ Kernel RFT Phase 1 - Main Entry Point
 Iterative Reinforcement Fine-Tuning for Triton kernel generation.
 
 Usage:
-    python main.py --config config.yaml
-    python main.py --num_problems 50 --num_rounds 3
+    python scripts/train/main.py --config configs/config.yaml
+    python scripts/train/main.py --num_problems 50 --num_rounds 3
 """
 
 import argparse
@@ -14,17 +14,17 @@ import torch
 from pathlib import Path
 from datetime import datetime
 
-from model import ModelManager
-from evaluator import KernelEvaluator
-from trainer import IterativeRFTTrainer, TrainingConfig
-from dataset import ALL_PROBLEMS, get_problems_by_difficulty
+from kernel_rft.model import ModelManager
+from kernel_rft.evaluator import KernelEvaluator
+from kernel_rft.trainer import IterativeRFTTrainer, TrainingConfig
+from kernel_rft.dataset import ALL_PROBLEMS, get_problems_by_difficulty
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Kernel RFT Phase 1 Training")
     
     # Config file
-    parser.add_argument("--config", type=str, default="config.yaml",
+    parser.add_argument("--config", type=str, default="configs/config.yaml",
                         help="Path to config file")
     
     # Model

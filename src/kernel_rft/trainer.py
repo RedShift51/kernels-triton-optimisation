@@ -17,9 +17,9 @@ from datetime import datetime
 from tqdm import tqdm
 import math
 
-from model import ModelManager, PromptBuilder, extract_code_from_completion
-from evaluator import KernelEvaluator, EvalResult, HackDetector
-from dataset import Problem, ALL_PROBLEMS
+from .model import ModelManager, PromptBuilder, extract_code_from_completion
+from .evaluator import KernelEvaluator, EvalResult, HackDetector
+from .dataset import Problem, ALL_PROBLEMS
 
 
 @dataclass
