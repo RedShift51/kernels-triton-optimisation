@@ -921,9 +921,9 @@ class KernelEvaluator:
         reward = sigmoid(1 + speedup - delta) if correct
         
         With delta=1.8:
-        - speedup=1.0 (match baseline) → reward ≈ 0.45
+        - speedup=1.0 (match baseline) → reward ≈ 0.55
         - speedup=2.0 → reward ≈ 0.77
-        - speedup=3.0 → reward ≈ 0.92
+        - speedup=3.0 → reward ≈ 0.90
         """
         if not result.correct:
             return 0.0

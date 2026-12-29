@@ -117,7 +117,7 @@ Checkpoints, `kernel_bank.json`, and `metrics.json` are written every `save_ever
   measured against a `torch.compile(mode="reduce-overhead")` baseline (falls back to eager if compile fails).
 - Behaviour changes worth noting are recorded in `CHANGELOG.md`.
 - Reward = `0` if incorrect or hacked, else `sigmoid(1 + speedup - reward_delta)` (`reward_delta` defaults to 1.8 —
-  speedup 1.0x ≈ 0.45 reward, 2.0x ≈ 0.77, 3.0x ≈ 0.92).
+  speedup 1.0x ≈ 0.55 reward, 2.0x ≈ 0.77, 3.0x ≈ 0.90).
 
 ### Model layer (`kernel_rft.model`)
 

@@ -227,9 +227,9 @@ reward = 0                           # if incorrect
 reward = sigmoid(1 + speedup - 1.8)  # if correct
 
 # Examples:
-# speedup = 1.0x → reward ≈ 0.45
+# speedup = 1.0x → reward ≈ 0.55
 # speedup = 2.0x → reward ≈ 0.77
-# speedup = 3.0x → reward ≈ 0.92
+# speedup = 3.0x → reward ≈ 0.90
 ```
 
 ## Expected Results
