@@ -56,3 +56,8 @@ been the most reliable run empirically so far. `train_phase2.py` adds more featu
 reward, retry-with-feedback, few-shot filtering) but per-sample optimizer steps make its updates
 noisier, and its docstring's "KL regularization" claim isn't actually implemented — treat it as
 Phase 1 + patches, not a strict upgrade.
+
+## Rejected kernels (`hacks.jsonl`)
+
+The reward-hack log is written to `cache/hacks.jsonl`, not under `outputs/`. On an ephemeral worker disk it
+is lost when the worker goes away: copy it to persistent storage if you want to review rejections.

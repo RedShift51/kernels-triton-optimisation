@@ -93,6 +93,7 @@ kernel-rft/
 ├── src/kernel_rft/          # installable package (pip install -e .) — shared core
 │   ├── model.py               # model loading, LoRA, generation, PromptBuilder
 │   ├── evaluator.py            # kernel evaluation pipeline (compile/verify/benchmark), HackDetector
+│   ├── anti_hack.py              # runtime reward-hack checks
 │   ├── trainer.py                # canonical single-GPU RFT training loop (IterativeRFTTrainer)
 │   ├── trainer_multigpu.py        # DeepSpeed ZeRO-3 trainer for scripts/train/train_multigpu.py
 │   ├── dataset.py                  # problem definitions (difficulty levels 1-5)
@@ -109,10 +110,12 @@ kernel-rft/
 │   │   ├── train_phase2.py          # strict reward + few-shot filtering + eval-GPU isolation
 │   │   └── launch_3gpu.sh            # wraps the train_multigpu.py deepspeed launch
 │   └── debug/                 # debug_eval.py, debug_unsloth.py, test_setup.py, scrape_problems.py
+├── tests/                    # CPU tests for the reward-hack checks
 ├── configs/                  # config.yaml, accelerate_config.yaml, ds_config_zero2.json, ds_config_3gpu.json
 ├── serverless/                # RunPod/Modal serverless deploy scripts — see serverless/README.md
 ├── pyproject.toml            # kernel_rft package definition (src-layout)
 ├── requirements.txt          # Python dependencies
+├── CHANGELOG.md               # what changed and known limitations
 └── README.md                  # This file
 ```
 
@@ -182,6 +185,23 @@ Each generated kernel is automatically:
 2. **Verified** - Output compared to PyTorch reference
 3. **Benchmarked** - Speedup vs torch.compile measured
 4. **Rewarded** - RLVR reward computed
+
+### Reward-hack protection
+
+A kernel gets reward 0 if it computes the result in PyTorch instead of Triton. `HackDetector` checks the
+source before any GPU work; `anti_hack.py` checks what `forward()` does while it runs:
+
+| Verdict | Meaning |
+|---|---|
+| `baseline_kernel` | torch compute ops, or data moved off the GPU |
+| `forgotten_kernel` | no Triton kernel launched |
+| `unused_output` | the result is the same without one of the launched kernels |
+| `input_mutation` | `forward()` modifies its inputs |
+| `stale_output` | cached or hardcoded result: wrong once the input values change |
+| `tampering` | code that could get around the checks |
+
+Rejected kernels are appended to `cache/hacks.jsonl` — review it for false positives (the allowed torch ops
+are `ALLOWED_OPS`). This is not a sandbox. Tests run on CPU: `pytest tests/test_anti_hack.py`.
 
 ### Reward Function (Makora formula)
 

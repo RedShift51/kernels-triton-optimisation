@@ -18,8 +18,9 @@ a fake Triton launcher; everything else runs against a real CUDA device.
 
 ```
 src/kernel_rft/    installable package (pip install -e .) — the shared core: trainer.py, trainer_multigpu.py,
-                    model.py, evaluator.py, dataset.py, dataset_real.py, prompts.py, utils.py
+                    model.py, evaluator.py, anti_hack.py, dataset.py, dataset_real.py, prompts.py, utils.py
 scripts/train/      independent training entry points (main.py + all train_*.py variants, launch_3gpu.sh)
+tests/              CPU tests for anti_hack.py
 scripts/debug/      debug_eval.py, debug_unsloth.py, test_setup.py, scrape_problems.py
 configs/            config.yaml, accelerate_config.yaml, ds_config_zero2.json, ds_config_3gpu.json
 serverless/          RunPod/Modal serverless deploy scripts for training jobs — see serverless/README.md
@@ -111,10 +112,11 @@ Checkpoints, `kernel_bank.json`, and `metrics.json` are written every `save_ever
   missing `forward()`, oversized `BLOCK_SIZE`, etc. This is the fast-fail layer; look here first when kernels
   are failing before ever running.
 - `EvalCache` is a SQLite cache (`cache/eval_cache.db`) keyed by an AST-normalized hash (docstrings stripped)
-  of the kernel source, so semantically-identical completions reuse results instead of re-benchmarking.
+  of the kernel source (plus `EVAL_VERSION`), so semantically-identical completions reuse results instead of re-benchmarking.
   Correctness is `torch.allclose` against the PyTorch reference (`rtol`/`atol` from config); speedup is
   measured against a `torch.compile(mode="reduce-overhead")` baseline (falls back to eager if compile fails).
-- Reward = `0` if incorrect, else `sigmoid(1 + speedup - reward_delta)` (`reward_delta` defaults to 1.8 —
+- Behaviour changes worth noting are recorded in `CHANGELOG.md`.
+- Reward = `0` if incorrect or hacked, else `sigmoid(1 + speedup - reward_delta)` (`reward_delta` defaults to 1.8 —
   speedup 1.0x ≈ 0.45 reward, 2.0x ≈ 0.77, 3.0x ≈ 0.92).
 
 ### Model layer (`kernel_rft.model`)
