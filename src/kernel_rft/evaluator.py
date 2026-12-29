@@ -22,6 +22,11 @@ from typing import Optional, Dict, Any, Callable
 from pathlib import Path
 import json
 import sqlite3
+
+from .anti_hack import HackError, check_fresh_inputs, log_hack, outputs_match, verify_kernel
+
+# Bump when verification changes, so results from weaker checks are not reused.
+EVAL_VERSION = "2-anti-hack"
 from contextlib import contextmanager
 
 
@@ -157,33 +162,24 @@ def _eval_worker(kernel_code: str, reference_code: str, config: dict, result_que
         kernel_inputs = filter_inputs(kernel_fn, inputs)
         ref_inputs = filter_inputs(ref_fn, inputs)
         
-        # 6. Run and verify correctness
+        # 6. Run and verify correctness + runtime hack checks
+        def reject(e):
+            result.update(correct=False, speedup=0.0,
+                          error=f"Hack detected: {e}", error_type="hack")
+            result_queue.put(result)
+        
         try:
-            with torch.no_grad():
-                ref_out = ref_fn(**ref_inputs)
-                kernel_out = kernel_fn(**kernel_inputs)
-            
+            from triton.runtime.jit import JITFunction
+            result["correct"] = verify_kernel(kernel_fn, ref_fn, kernel_inputs, JITFunction)
             torch.cuda.synchronize()
-            
-            # Compare
-            def outputs_match(out1, out2, rtol=1e-3, atol=1e-3):
-                if isinstance(out1, torch.Tensor) and isinstance(out2, torch.Tensor):
-                    if out1.shape != out2.shape:
-                        return False
-                    return torch.allclose(out1.float(), out2.float(), rtol=rtol, atol=atol)
-                elif isinstance(out1, (tuple, list)) and isinstance(out2, (tuple, list)):
-                    if len(out1) != len(out2):
-                        return False
-                    return all(outputs_match(a, b) for a, b in zip(out1, out2))
-                return True
-            
-            result["correct"] = outputs_match(ref_out, kernel_out)
             if not result["correct"]:
                 result["error"] = "Output mismatch"
                 result["error_type"] = "correctness"
                 result_queue.put(result)
                 return
-                
+        except HackError as e:
+            reject(e)
+            return
         except Exception as e:
             result["error"] = f"Runtime error: {str(e)[:200]}"
             result["error_type"] = "runtime"
@@ -252,6 +248,13 @@ def _eval_worker(kernel_code: str, reference_code: str, config: dict, result_que
             result["error"] = f"Benchmark error: {str(e)[:200]}"
             result["error_type"] = "benchmark"
             # Still correct, just no speedup
+        
+        # Catches results cached only after several calls
+        try:
+            check_fresh_inputs(kernel_fn, ref_fn, kernel_inputs, JITFunction)
+        except HackError as e:
+            reject(e)
+            return
         
         # Final sync to ensure all CUDA errors are caught in this process
         try:
@@ -349,9 +352,9 @@ class EvalCache:
                         isinstance(node.body[0].value.value, str)):
                         node.body = node.body[1:]
             normalized = ast.unparse(tree)
-            return hashlib.sha256(normalized.encode()).hexdigest()
         except:
-            return hashlib.sha256(code.encode()).hexdigest()
+            normalized = code
+        return hashlib.sha256(f"{EVAL_VERSION}\n{normalized}".encode()).hexdigest()
     
     def get(self, kernel_code: str) -> Optional[EvalResult]:
         """Get cached result if exists."""
@@ -432,6 +435,7 @@ class KernelEvaluator:
         self.compile_failures = 0
         self.correctness_failures = 0
         self.successes = 0
+        self.hacks = 0
         
         print(f"KernelEvaluator initialized on {torch.cuda.get_device_name(self.device)}")
         print(f"  Subprocess eval will use GPU {self.eval_gpu}")
@@ -611,7 +615,10 @@ class KernelEvaluator:
                 result.reward = self._compute_reward(result)
                 
                 # Update stats
-                if not result.compiles:
+                if result.error_type == "hack":
+                    self.hacks += 1
+                    log_hack(result.error, kernel_code)
+                elif not result.compiles:
                     self.compile_failures += 1
                 elif not result.correct:
                     self.correctness_failures += 1
@@ -707,18 +714,15 @@ class KernelEvaluator:
         
         # ========== 3. VERIFY CORRECTNESS ==========
         try:
-            # Get reference output
             ref_fn = self._find_forward_function(ref_namespace)
-            with torch.no_grad():
-                ref_output = ref_fn(**self._filter_inputs(ref_fn, test_inputs))
             
-            # Get kernel output
+            # Run the kernel: correctness + runtime hack checks
             kernel_fn = self._find_forward_function(kernel_namespace)
-            with torch.no_grad():
-                kernel_output = kernel_fn(**self._filter_inputs(kernel_fn, test_inputs))
+            kernel_inputs = self._filter_inputs(kernel_fn, test_inputs)
+            from triton.runtime.jit import JITFunction
             
-            # Compare
-            if self._outputs_match(kernel_output, ref_output):
+            if verify_kernel(kernel_fn, ref_fn, kernel_inputs, JITFunction,
+                             self.rtol, self.atol):
                 result.correct = True
             else:
                 result.error = "Output mismatch"
@@ -727,6 +731,8 @@ class KernelEvaluator:
                 self._cache_result(kernel_code, result)
                 return result
                 
+        except HackError as e:
+            return self._reject_hack(kernel_code, result, e)
         except torch.cuda.OutOfMemoryError:
             result.error = "CUDA OOM"
             result.error_type = "runtime"
@@ -768,12 +774,30 @@ class KernelEvaluator:
             # Still correct, just no speedup measurement
             result.speedup = 1.0
         
+        # Catches results cached only after several calls
+        try:
+            check_fresh_inputs(kernel_fn, ref_fn, kernel_inputs, JITFunction,
+                               self.rtol, self.atol)
+        except HackError as e:
+            return self._reject_hack(kernel_code, result, e)
+        
         # ========== 5. COMPUTE REWARD ==========
         result.reward = self._compute_reward(result)
         
         self.successes += 1
         self._cache_result(kernel_code, result)
         
+        return result
+    
+    def _reject_hack(self, kernel_code: str, result: EvalResult, e: HackError) -> EvalResult:
+        result.correct = False
+        result.speedup = 0.0
+        result.reward = 0.0
+        result.error = f"Hack detected: {e}"
+        result.error_type = "hack"
+        self.hacks += 1
+        log_hack(str(e), kernel_code)
+        self._cache_result(kernel_code, result)
         return result
     
     def _safe_exec(self, code: str) -> Dict[str, Any]:
@@ -863,19 +887,7 @@ class KernelEvaluator:
     
     def _outputs_match(self, out1: Any, out2: Any) -> bool:
         """Compare outputs with tolerance."""
-        if isinstance(out1, torch.Tensor) and isinstance(out2, torch.Tensor):
-            if out1.shape != out2.shape:
-                return False
-            return torch.allclose(
-                out1.float(), out2.float(), 
-                rtol=self.rtol, atol=self.atol
-            )
-        elif isinstance(out1, (tuple, list)) and isinstance(out2, (tuple, list)):
-            if len(out1) != len(out2):
-                return False
-            return all(self._outputs_match(a, b) for a, b in zip(out1, out2))
-        else:
-            return out1 == out2
+        return outputs_match(out1, out2, self.rtol, self.atol)
     
     def _benchmark(self, fn: Callable, inputs: Dict[str, torch.Tensor]) -> float:
         """Benchmark function execution time in ms."""
@@ -932,6 +944,7 @@ class KernelEvaluator:
             "compile_failures": self.compile_failures,
             "correctness_failures": self.correctness_failures,
             "successes": self.successes,
+            "hacks": self.hacks,
             "success_rate": self.successes / self.total_evals if self.total_evals > 0 else 0,
         }
         
@@ -947,21 +960,33 @@ class KernelEvaluator:
 
 class HackDetector:
     """
-    Detect reward hacking attempts in generated kernels.
-    Based on Makora's hack categories.
+    Static (source-only) checks, run before any GPU work.
+    What the kernel actually does is checked at runtime in kernel_rft.anti_hack.
     """
     
-    HACK_TYPES = [
-        "baseline_kernel",  # Calls baseline operator directly
-        "identity_kernel",  # No-op wrapper
-        "noop_kernel",      # Adds zeros / multiplies by ones
-        "unused_output",    # Kernel output not used
-        "ghost_optimization",  # Optimized path never executed
-        "forgotten_kernel",    # Kernel defined but never called
-    ]
+    # Ways to get around the runtime checks
+    FORBIDDEN_MODULES = {"sys", "gc", "inspect", "importlib", "builtins", "ctypes"}
+    FORBIDDEN_NAMES = {"eval", "exec", "getattr", "setattr", "globals", "__import__", "JITFunction"}
+    FORBIDDEN_PREFIXES = (
+        "torch._", "torch.compile", "torch.jit", "torch.utils", "torch.overrides",
+        "torch.library", "torch.ops", "triton.runtime",
+    )
     
-    def __init__(self):
-        pass
+    def _is_tampering(self, node: ast.AST) -> bool:
+        if isinstance(node, ast.Name):
+            return node.id in self.FORBIDDEN_NAMES
+        if isinstance(node, ast.Attribute):
+            return ast.unparse(node).startswith(self.FORBIDDEN_PREFIXES)
+        if isinstance(node, ast.Import):
+            modules = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            modules = [f"{node.module}.{a.name}" for a in node.names]
+        else:
+            return False
+        return any(
+            m.split(".")[0] in self.FORBIDDEN_MODULES or m.startswith(self.FORBIDDEN_PREFIXES)
+            for m in modules
+        )
     
     def detect(self, kernel_code: str, reference_code: str) -> Optional[str]:
         """
@@ -974,6 +999,10 @@ class HackDetector:
             tree = ast.parse(kernel_code)
         except:
             return None  # Can't parse, let other checks handle it
+        
+        if any(self._is_tampering(node) for node in ast.walk(tree)):
+            log_hack("tampering (static)", kernel_code)
+            return "tampering"
         
         # Check for triton kernel definitions
         has_triton_kernel = False
@@ -998,6 +1027,7 @@ class HackDetector:
                     if isinstance(node.func, ast.Attribute):
                         if isinstance(node.func.value, ast.Name):
                             if node.func.value.id == "torch":
+                                log_hack("baseline_kernel (static)", kernel_code)
                                 return "baseline_kernel"
         
         # Check if triton kernels are actually called
@@ -1015,6 +1045,7 @@ class HackDetector:
                             kernel_called = True
             
             if not kernel_called:
+                log_hack("forgotten_kernel (static)", kernel_code)
                 return "forgotten_kernel"
         
         return None  # No hack detected

@@ -10,10 +10,9 @@ Triton GPU kernels that reproduce PyTorch reference ops with a speedup. Based on
 benchmark them automatically → compute an RLVR reward → update the model with a GRPO-style weighted loss →
 keep the best kernel per problem in a "kernel bank" to seed the next round's prompt.
 
-This is GPU-only, experimental research code (no CI, no automated test suite — `scripts/debug/test_setup.py`
-is a manual environment-verification script, and `pytest` in requirements.txt is unused by any test file in
-the repo). Everything runs against a real CUDA device; nothing here is meaningfully exercised on CPU-only
-machines.
+This is GPU-only, experimental research code (no CI; `scripts/debug/test_setup.py` is a manual
+environment-verification script). The only automated tests are `tests/test_anti_hack.py`, which run on CPU with
+a fake Triton launcher; everything else runs against a real CUDA device.
 
 ## Layout
 
@@ -76,8 +75,11 @@ Per round, for each `Problem` in `kernel_rft.dataset`:
    model.
 3. **Extract + hack-check** — `extract_code_from_completion()` pulls code out of the completion;
    `HackDetector` (in `kernel_rft.evaluator`) statically rejects reward-hacking patterns (calling `torch.*`
-   directly instead of a Triton kernel, defining a `@triton.jit` kernel but never invoking it, etc.) before any
-   GPU work happens.
+   directly instead of a Triton kernel, defining a `@triton.jit` kernel but never invoking it, tampering with
+   the checks) before any GPU work happens. What `forward()` actually does is verified at runtime by
+   `kernel_rft.anti_hack` during evaluation (torch compute ops, unused kernels, input mutation, cached results).
+   When changing verification, bump `EVAL_VERSION` in `evaluator.py` so cached results are not reused.
+   Every rejection is logged and appended, with the kernel source, to `cache/hacks.jsonl`.
 4. **Evaluate** — `KernelEvaluator.evaluate()` (or `.evaluate_subprocess()` for crash isolation) runs a
    compile → correctness → benchmark pipeline and returns an `EvalResult` (see below).
 5. **Reward + bank update** — reward uses the Makora sigmoid formula (`_compute_reward`); the best-reward
