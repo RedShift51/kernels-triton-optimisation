@@ -86,6 +86,22 @@ python scripts/train/main.py --config configs/config.yaml
 Recommended default entry point for new experiments: `scripts/train/train_unsloth.py` — see
 "Which training script should I use?" below.
 
+## Tests
+
+```bash
+pytest tests
+```
+
+The tests run on CPU and need only `torch`, `numpy` and `pytest`: Triton and the CUDA calls are stubbed.
+
+| File | Covers |
+|---|---|
+| `tests/test_anti_hack.py` | runtime reward-hack checks, strict output comparison, hack log |
+| `tests/test_evaluator.py` | in-process and subprocess evaluation verdicts, static `HackDetector`, hack stats, cache versioning |
+
+They do not compile real Triton kernels or measure real speedups; use `python scripts/train/main.py --debug`
+on a GPU for that.
+
 ## Project Structure
 
 ```
@@ -110,7 +126,7 @@ kernel-rft/
 │   │   ├── train_phase2.py          # strict reward + few-shot filtering + eval-GPU isolation
 │   │   └── launch_3gpu.sh            # wraps the train_multigpu.py deepspeed launch
 │   └── debug/                 # debug_eval.py, debug_unsloth.py, test_setup.py, scrape_problems.py
-├── tests/                    # CPU tests for the reward-hack checks
+├── tests/                    # CPU tests: reward-hack checks and evaluator
 ├── configs/                  # config.yaml, accelerate_config.yaml, ds_config_zero2.json, ds_config_3gpu.json
 ├── serverless/                # RunPod/Modal serverless deploy scripts — see serverless/README.md
 ├── pyproject.toml            # kernel_rft package definition (src-layout)
@@ -201,7 +217,8 @@ source before any GPU work; `anti_hack.py` checks what `forward()` does while it
 | `tampering` | code that could get around the checks |
 
 Rejected kernels are appended to `cache/hacks.jsonl` — review it for false positives (the allowed torch ops
-are `ALLOWED_OPS`). This is not a sandbox. Tests run on CPU: `pytest tests/test_anti_hack.py`.
+are `ALLOWED_OPS`). This is not a sandbox. After changing any check, bump `EVAL_VERSION` in `evaluator.py`.
+See `CHANGELOG.md` for known limitations.
 
 ### Reward Function (Makora formula)
 

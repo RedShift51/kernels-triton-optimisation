@@ -11,7 +11,7 @@ Not yet run on a GPU: tested on CPU with a fake Triton launcher.
 - Static `tampering` verdict in `HackDetector` (`sys`, `eval`, `torch.compile`, ...).
 - Rejections are logged and appended with the kernel source to `cache/hacks.jsonl`;
   `get_stats()` reports a `hacks` count.
-- `tests/test_anti_hack.py`.
+- `tests/test_anti_hack.py` and `tests/test_evaluator.py` (CPU, Triton and CUDA stubbed).
 
 ### Fixed
 - Subprocess evaluation accepted a `forward()` returning `None` (or any non-tensor) as correct.

@@ -11,8 +11,8 @@ benchmark them automatically → compute an RLVR reward → update the model wit
 keep the best kernel per problem in a "kernel bank" to seed the next round's prompt.
 
 This is GPU-only, experimental research code (no CI; `scripts/debug/test_setup.py` is a manual
-environment-verification script). The only automated tests are `tests/test_anti_hack.py`, which run on CPU with
-a fake Triton launcher; everything else runs against a real CUDA device.
+environment-verification script). Automated tests (`pytest tests`) cover the
+evaluator and reward-hack checks on CPU with Triton and CUDA stubbed; everything else needs a real CUDA device.
 
 ## Layout
 
@@ -20,7 +20,7 @@ a fake Triton launcher; everything else runs against a real CUDA device.
 src/kernel_rft/    installable package (pip install -e .) — the shared core: trainer.py, trainer_multigpu.py,
                     model.py, evaluator.py, anti_hack.py, dataset.py, dataset_real.py, prompts.py, utils.py
 scripts/train/      independent training entry points (main.py + all train_*.py variants, launch_3gpu.sh)
-tests/              CPU tests for anti_hack.py
+tests/              CPU tests for the evaluator and anti_hack.py
 scripts/debug/      debug_eval.py, debug_unsloth.py, test_setup.py, scrape_problems.py
 configs/            config.yaml, accelerate_config.yaml, ds_config_zero2.json, ds_config_3gpu.json
 serverless/          RunPod/Modal serverless deploy scripts for training jobs — see serverless/README.md
